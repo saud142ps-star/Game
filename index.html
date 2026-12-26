@@ -2,11 +2,11 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>طربوش</title>
 <style>body{margin:0;background:#7b1020;color:#fff;font-family:system-ui;text-align:center;padding:24px;line-height:2}button{font:700 24px system-ui;padding:14px 40px;border:0;border-radius:10px;background:#ffd166;color:#4a0a14}canvas{display:none}</style></head><body>
 <h1>طربوش</h1><button id="go">ادخل VR</button><p id="msg"></p>
-<p>القائمة: أشّر على الماب واضغط الزناد<br>المشي: اضرب الأرض بيدك وادفع ورا · القفز: ادفع بيدينك تحت بقوة<br>الركوب: Grip قرب المركبة · النزول: B · القائمة: X · اللف: العصا اليمين<br>السيارة: العصا اليسار<br>الهليكوبتر: اليسار طلوع ولف، اليمين تحرك<br>الطيارة: اليسار سرعة، اليمين توجيه</p>
+<p>القائمة: أشّر على الماب واضغط الزناد<br>المشي: اضرب الأرض بيدك وادفع ورا · القفز: ادفع بيدينك تحت بقوة<br>الركوب: وقف جنب المركبة واضغط الزناد · النزول: B · القائمة: X · اللف: العصا اليمين<br>امسك الدركسون بزر Grip ولفّه<br>السيارة: الزناد اليمين بنزين، اليسار ريوس<br>الهليكوبتر: الزناد اليمين طلوع، اليسار نزول، العصا قدام وورا<br>الطيارة: اليسار سرعة، اليمين توجيه</p>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const T=THREE,PI=Math.PI,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1,0),rnd=(a,b)=>a+Math.random()*(b-a);
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.05,1500),rig=new T.Group();rig.add(cam);scene.add(rig);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.05,1500),rig=new T.Group();rig.add(cam);scene.add(rig);const SC=.65;rig.scale.setScalar(SC);
 const R=new T.WebGLRenderer({antialias:true});R.xr.enabled=true;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(R.domElement);
 const hemi=new T.HemisphereLight(0xffffff,0x555544,.8),sun=new T.DirectionalLight(0xfff0d0,.8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.001;Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,far:100});scene.add(hemi,sun,sun.target);
 const M={},mat=c=>M[c]||(M[c]=new T.MeshStandardMaterial({color:c,roughness:.7}));
@@ -28,7 +28,9 @@ function vehicle(type,x,z,color){
  else{box(.3,.3,2.6,color,0,.8,2.4,g);box(.1,1,.5,0x263238,0,1.3,3.5,g);
   if(type=='heli'){box(.15,1.8,.15,0x263238,0,1.5,1,g);spin=box(7,.05,.25,0x263238,0,2.45,1,g);box(.25,.05,7,0x263238,0,0,0,spin);[-.7,.7].forEach(a=>box(.1,.1,2.6,0x263238,a,.1,0,g))}
   else{box(8,.12,1.1,0x1e88e5,0,.65,.2,g);box(2.6,.1,.6,0x1e88e5,0,.9,3.4,g);spin=box(2,.16,.06,0x263238,0,.8,-1.4,g);[-.8,.8].forEach(a=>wheel(a,0))}}
- vehicles.push({type,g,spin,v:V(),yaw:0,pitch:0,roll:0,speed:0})}
+ let sw=null;if(type!='plane'){const col=new T.Group();col.position.set(0,1.15,0);col.rotation.x=-.3;g.add(col);sw=new T.Group();col.add(sw);
+  mesh(new T.TorusGeometry(.18,.028,10,28),0x111111,0,0,0,sw);box(.34,.03,.02,0x444444,0,0,0,sw);box(.03,.17,.02,0x444444,0,-.085,0,sw);box(.05,.05,.02,0xffd166,0,.18,.02,sw);box(.05,.05,.45,0x333333,0,-.05,-.22,col)}
+ vehicles.push({type,g,spin,sw,wheel:0,v:V(),yaw:0,pitch:0,roll:0,speed:0})}
 
 const inst=(geo,c,list)=>{const m=new T.InstancedMesh(geo,mat(c),list.length),o=new T.Object3D();list.forEach((a,i)=>{o.position.set(a[0],a[1],a[2]);o.scale.setScalar(a[3]||1);o.updateMatrix();m.setMatrixAt(i,o.matrix)});world.add(m);return m};
 function env(sky,near,far,ground,light=.8,s=.8){scene.background=new T.Color(sky);scene.fog=new T.Fog(sky,near,far);hemi.intensity=light;sun.intensity=s;
@@ -91,26 +93,37 @@ function menuUpdate(dt){
  menu.forEach(m=>m.scale.setScalar(m===hover?1.12:m===g?1+Math.min(gazeT,2)*.1:1));
  if(pick&&age>1)load(pick.userData.id)}
 
-const hands=[0,1].map(i=>{const g=R.xr.getControllerGrip(i),c=R.xr.getController(i);mesh(new T.SphereGeometry(.08,14,10),0xf1c27d,0,0,0,g);
+const hands=[0,1].map(i=>{const g=R.xr.getControllerGrip(i),c=R.xr.getController(i);const fingers=[];mesh(new T.SphereGeometry(.06,14,10),0x6b4226,0,0,.01,g).scale.set(1.15,.6,1.1);mesh(new T.SphereGeometry(.038,10,8),0xc99a6b,0,-.025,0,g).scale.y=.45;
+ mesh(new T.CylinderGeometry(.038,.048,.14,10),0x4e2f1a,0,0,.13,g).rotation.x=PI/2;
+ [-.043,0,.043].forEach(x=>{const f=new T.Group();f.position.set(x,0,-.045);g.add(f);mesh(new T.CylinderGeometry(.016,.02,.09,8),0x6b4226,0,0,-.045,f).rotation.x=PI/2;mesh(new T.SphereGeometry(.018,8,8),0x2b1a10,0,0,-.092,f);fingers.push(f)});
  const ray=new T.Line(new T.BufferGeometry().setFromPoints([V(),V(0,0,-3)]),new T.LineBasicMaterial());c.add(ray);rig.add(g,c);
- const h={g,c,ray,pad:null,side:'',last:null,prev:[],click:false};c.addEventListener('selectstart',()=>h.click=true);c.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness});c.addEventListener('disconnected',()=>h.pad=null);return h});
+ const h={g,c,ray,fingers,b:[],trig:0,a:null,pad:null,side:'',last:null,prev:[],click:false};c.addEventListener('selectstart',()=>h.click=true);c.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness});c.addEventListener('disconnected',()=>h.pad=null);return h});
 
 function push(p,r){let n=null;for(const s of solids){const dx=p.x-s.p.x,dy=p.y-s.p.y,dz=p.z-s.p.z,ex=s.h.x+r-Math.abs(dx),ey=s.h.y+r-Math.abs(dy),ez=s.h.z+r-Math.abs(dz);if(ex<=0||ey<=0||ez<=0)continue;
  if(ey<=ex&&ey<=ez){n=V(0,Math.sign(dy)||1,0);p.y+=n.y*ey}else if(ex<ez){n=V(Math.sign(dx)||1);p.x+=n.x*ex}else{n=V(0,0,Math.sign(dz)||1);p.z+=n.z*ez}}return n}
 const at=o=>{rig.updateMatrixWorld(true);return o.getWorldPosition(V())},dead=a=>Math.abs(a||0)>.15?a:0;
-function exit(){if(!riding)return;rig.position.copy(riding.g.position).add(V(2.2,.2,0));vel.set(0,0,0);riding=null}
+function exit(){if(!riding)return;hands.forEach(h=>h.last=null);rig.position.copy(riding.g.position).add(V(2.2,.2,0));vel.set(0,0,0);riding=null}
 
+function enter(v){const f=V(0,0,-1).applyQuaternion(cam.quaternion);v.off=-Math.atan2(-f.x,-f.z);v.wheel=0;riding=v;vel.set(0,0,0);hands.forEach(h=>{h.a=null;h.last=null})}
+function steer(v,dt){let sum=0,n=0;v.g.updateMatrixWorld(true);
+ for(const h of hands){if(!v.sw||!h.pad||!h.b[1]){h.a=null;continue}
+  const l=v.g.worldToLocal(at(h.g)),dx=l.x,dy=l.y-1.15,dz=l.z;
+  if(h.a===null&&Math.hypot(dx,dy,dz)>.3)continue;
+  const a=Math.atan2(dx,dy);if(h.a!==null){sum+=Math.atan2(Math.sin(a-h.a),Math.cos(a-h.a));n++}else n+=0;h.a=a}
+ if(n)v.wheel=T.MathUtils.clamp(v.wheel+sum/n,-2.2,2.2);else if(!hands.some(h=>h.a!==null))v.wheel*=Math.exp(-5*dt);
+ if(v.sw)v.sw.rotation.z=-v.wheel}
 function input(){const ax={left:[0,0],right:[0,0]};
- for(const h of hands){h.ray.visible=!!menu;const p=h.pad;if(!p)continue;const b=p.buttons.map(x=>x.pressed),down=i=>b[i]&&!h.prev[i];h.prev=b;ax[h.side]=[dead(p.axes[2]),dead(p.axes[3])];
+ for(const h of hands){h.ray.visible=!!menu;const p=h.pad;if(!p)continue;const b=p.buttons.map(x=>x.pressed),down=i=>b[i]&&!h.prev[i];h.prev=b;h.b=b;h.trig=p.buttons[0]?p.buttons[0].value:0;h.fingers.forEach(f=>f.rotation.x=b[1]?-1.1:-.15);ax[h.side]=[dead(p.axes[2]),dead(p.axes[3])];
   if(menu)continue;
-  if(down(1)&&!riding){const q=at(h.g);riding=vehicles.find(v=>v.g.position.clone().add(V(0,.8,0)).distanceTo(q)<2.6)||null}
+  if((down(1)||down(0)||down(4))&&!riding){const e=at(cam),v=vehicles.find(v=>Math.hypot(v.g.position.x-e.x,v.g.position.z-e.z)<3.5&&Math.abs(v.g.position.y+1-e.y)<3);if(v)enter(v)}
   if(h.side=='right'&&down(5))exit();
   if(h.side=='left'&&down(4)){load();break}}
  return ax}
 
-function drive(v,L,Rt,dt){const on=riding===v,g=v.g;if(!on){L=Rt=[0,0]}
- if(v.type=='car'){v.speed=T.MathUtils.clamp(v.speed-L[1]*14*dt,-8,22)*(1-(on&&L[1]?.1:1.5)*dt);v.yaw-=L[0]*1.8*dt*T.MathUtils.clamp(v.speed/8,-1,1);v.v.set(0,0,-v.speed).applyAxisAngle(Y,v.yaw)}
- else if(v.type=='heli'){v.yaw-=L[0]*1.5*dt;const w=on?V(Rt[0]*14,-L[1]*9,Rt[1]*18).applyAxisAngle(Y,v.yaw):V(0,-4,0);v.v.lerp(w,Math.min(1,dt*2))}
+function drive(v,L,Rt,dt){const on=riding===v,g=v.g;if(!on){L=Rt=[0,0]}else steer(v,dt);
+ const gas=on?hands.reduce((s,h)=>s+(h.side=='right'?h.trig:h.side=='left'?-h.trig:0),0):0,turn=T.MathUtils.clamp((on?v.wheel/1.4:0)+L[0],-1,1),fwd=T.MathUtils.clamp(L[1]+Rt[1],-1,1);
+ if(v.type=='car'){const th=T.MathUtils.clamp(gas-fwd,-1,1);v.speed=T.MathUtils.clamp(v.speed+th*12*dt,-8,22)*(1-(th?.15:1.5)*dt);v.yaw-=turn*1.7*dt*T.MathUtils.clamp(v.speed/6,-1,1);v.v.set(0,0,-v.speed).applyAxisAngle(Y,v.yaw)}
+ else if(v.type=='heli'){v.yaw-=turn*1.5*dt;const w=on?V(Rt[0]*10,gas*9,fwd*16).applyAxisAngle(Y,v.yaw):V(0,-4,0);v.v.lerp(w,Math.min(1,dt*2))}
  else{v.speed=T.MathUtils.clamp(v.speed+(on?-L[1]*12:-8)*dt,0,45);v.pitch=T.MathUtils.clamp(v.pitch+Rt[1]*dt,-.6,.6);v.roll+=(-Rt[0]*.7-v.roll)*Math.min(1,dt*3);v.yaw+=v.roll*dt*Math.min(1,v.speed/15);
   v.v.set(0,0,-v.speed).applyEuler(new T.Euler(v.pitch,v.yaw,0,'YXZ'));if(v.speed<14)v.v.y-=(14-v.speed)*.6}
  g.position.addScaledVector(v.v,dt);if(g.position.y<0){g.position.y=0;v.pitch=Math.max(0,v.pitch)}
@@ -121,13 +134,13 @@ let grounded=true;
 function walk(dt){
  let n=0;const move=V();
  for(const h of hands){if(!h.pad){h.last=null;continue}
-  const local=h.g.position.clone(),d=h.last?local.clone().sub(h.last).applyAxisAngle(Y,rig.rotation.y):V();h.last=local;
+  const local=h.g.position.clone(),d=h.last?local.clone().sub(h.last).applyAxisAngle(Y,rig.rotation.y).multiplyScalar(SC):V();h.last=local;
   if(push(at(h.g),.11)&&d.y<d.length()*.35&&d.length()>.002){move.sub(d);n++}}
- if(n){move.divideScalar(n*dt);const k=Math.min(1,dt*18);vel.x+=(T.MathUtils.clamp(move.x*1.5,-9,9)-vel.x)*k;vel.z+=(T.MathUtils.clamp(move.z*1.5,-9,9)-vel.z)*k;
-  if(move.y>.6)vel.y=Math.max(vel.y,Math.min(move.y*2.4,7))}
+ if(n){move.divideScalar(n*dt);const k=Math.min(1,dt*18);vel.x+=(T.MathUtils.clamp(move.x*2,-9,9)-vel.x)*k;vel.z+=(T.MathUtils.clamp(move.z*2,-9,9)-vel.z)*k;
+  if(move.y>.45)vel.y=Math.max(vel.y,Math.min(move.y*3.2,7))}
  else if(grounded){const k=Math.exp(-3*dt);vel.x*=k;vel.z*=k}
  vel.y-=gravity*dt;rig.position.addScaledVector(vel,dt);
- const head=at(cam),body=V(head.x,rig.position.y+.8,head.z),q=body.clone(),nn=push(q,.25);
+ const head=at(cam),body=V(head.x,rig.position.y+.55,head.z),q=body.clone(),nn=push(q,.25);
  if(nn&&!nn.y){rig.position.x+=q.x-body.x;rig.position.z+=q.z-body.z}
  let top=-99;for(const s of solids){const t=s.p.y+s.h.y;if(Math.abs(head.x-s.p.x)<s.h.x+.15&&Math.abs(head.z-s.p.z)<s.h.z+.15&&t<=rig.position.y+.4)top=Math.max(top,t)}
  grounded=rig.position.y<=top;if(grounded){rig.position.y=top;vel.y=Math.max(0,vel.y)}}
@@ -136,7 +149,7 @@ load();
 let last=0,turned=false;
 R.setAnimationLoop(t=>{const dt=Math.max(.001,Math.min((t-last)/1000,.033));last=t;
  const ax=input();dot.visible=!!menu;vehicles.forEach(v=>drive(v,ax.left,ax.right,dt));
- if(riding){rig.rotation.y=riding.yaw;rig.position.copy(V(0,1.7,.3).applyAxisAngle(Y,riding.yaw).add(riding.g.position)).sub(cam.position.clone().applyAxisAngle(Y,riding.yaw))}
+ if(riding){rig.rotation.y=riding.yaw+riding.off;rig.position.copy(V(0,1.45,.32).applyAxisAngle(Y,riding.yaw).add(riding.g.position)).sub(cam.position.clone().multiplyScalar(SC).applyAxisAngle(Y,rig.rotation.y))}
  else if(menu)menuUpdate(dt);
  else{const x=ax.right[0];if(Math.abs(x)>.7&&!turned){const a=at(cam);rig.rotation.y-=Math.sign(x)*PI/6;rig.position.add(a.sub(at(cam)));turned=true}if(Math.abs(x)<.3)turned=false;walk(dt)}
  const c=at(cam);sun.position.set(c.x+12,c.y+30,c.z+8);sun.target.position.copy(c);R.render(scene,cam)});
